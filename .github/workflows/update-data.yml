@@ -41,3 +41,10 @@ jobs:
             git commit -m "Automated daily data refresh"
             git push
           fi
+
+      - name: Alert if the PE source has been down for several days
+        run: |
+          if [ -f .pe_stale ]; then
+            echo "::error::$(cat .pe_stale)"
+            exit 1
+          fi

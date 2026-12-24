@@ -86,6 +86,14 @@ def fetch_multpl_pe():
         ts = re.search(r"\d{1,2}:\d{2}\s*[AP]M\s*[A-Z]{2,4},\s*\w{3}\s+(\w{3}\s+\d{1,2})", text)
         if ts:
             ASOF["PE"] = ts.group(1) + " close"
+            try:
+                today = datetime.now(timezone.utc).date()
+                d = datetime.strptime(f"{ts.group(1)} {today.year}", "%b %d %Y").date()
+                if d > today + timedelta(days=1):
+                    d = d.replace(year=today.year - 1)
+                ASOF["PE_ISO"] = d.isoformat()
+            except Exception:
+                pass
         if not (5 <= val <= 80):
             print(f"[warn] multpl Shiller PE {val} is outside the sane range 5-80; ignoring")
             return None
@@ -93,6 +101,30 @@ def fetch_multpl_pe():
     except Exception as e:
         print(f"[warn] multpl Shiller PE fetch failed: {e}")
         return None
+
+
+def estimate_pe_from_price(anchor_pe, anchor_date):
+    """Fallback when multpl.com is unreachable (it blocks some CI networks): scale the last
+    good Shiller PE by the S&P 500's move since then (FRED SP500, daily). The 10-year earnings
+    denominator moves only ~0.3%/month, so this tracks the true CAPE closely; it is re-anchored
+    to the real figure whenever multpl answers again. Returns (pe, date_label) or (None, None)."""
+    try:
+        rows = [(d, v) for d, v in fetch_fred_rows("SP500")]
+        px = dict(rows)
+        base = px.get(anchor_date)
+        if base is None:  # anchor was a non-trading day: use the last close before it
+            earlier = [v for d, v in rows if d <= anchor_date]
+            base = earlier[-1] if earlier else None
+        if not base:
+            return None, None
+        last_date, last_px = rows[-1]
+        d = datetime.strptime(last_date, "%Y-%m-%d")
+        est = anchor_pe * last_px / base
+        print(f"[info] PE estimated: {anchor_pe} x {last_px} / {base} (S&P {last_date}) = {est:.2f}")
+        return est, f"{d.strftime('%b')} {d.day} close, estimated"
+    except Exception as e:
+        print(f"[warn] PE estimate failed: {e}")
+        return None, None
 
 
 def fetch_fred_rows(series):
@@ -156,6 +188,20 @@ def main():
         print(f"[warn] could not determine yield-curve as-of date: {e}")
     credit = fetch_fred_latest("BAA10Y")
     cape = fetch_multpl_pe()
+    ma = re.search(r"const PE_ANCHOR_VALUE = ([0-9.]+);", html)
+    md = re.search(r"const PE_ANCHOR_DATE = '([0-9\-]+)';", html)
+    pe_estimated = False
+    if cape is None and ma and md:
+        cape, label = estimate_pe_from_price(float(ma.group(1)), md.group(1))
+        if cape is not None:
+            pe_estimated = True
+            ASOF["PE"] = label
+            age = (datetime.now(timezone.utc).date() - datetime.strptime(md.group(1), "%Y-%m-%d").date()).days
+            if age > 3:
+                open(".pe_stale", "w").write(f"multpl.com unreachable; PE estimated from price for {age} days\n")
+    elif cape is not None and ASOF.get("PE_ISO"):
+        html = re.sub(r"const PE_ANCHOR_VALUE = [0-9.]+;", f"const PE_ANCHOR_VALUE = {cape};", html)
+        html = re.sub(r"const PE_ANCHOR_DATE = '[0-9\-]+';", f"const PE_ANCHOR_DATE = '{ASOF['PE_ISO']}';", html)
     ecy = compute_ecy(cape)
 
     print(f"Fetched: yc={yc} credit={credit} cape={cape} ecy={ecy}")
