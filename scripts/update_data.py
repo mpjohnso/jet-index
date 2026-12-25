@@ -103,6 +103,43 @@ def fetch_multpl_pe():
         return None
 
 
+SHILLER_SITE = "https://shillerdata.com/"
+_BROWSER_UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"}
+
+
+def fetch_shiller_file_pe():
+    """Second source: Shiller's own monthly ie_data.xls, linked from shillerdata.com (reachable
+    from GitHub Actions when multpl.com is not). Its newest row carries a CAPE and the S&P price it
+    was computed at; scale that CAPE by the S&P's move since (FRED SP500) to get today's PE.
+    Returns (pe, label, row_price) or (None, None, None)."""
+    try:
+        import io
+        import pandas as pd
+        html = requests.get(SHILLER_SITE, headers=_BROWSER_UA, timeout=30).text
+        m = re.search(r'href="([^"]*ie_data\.xls[^"]*)"', html)
+        if not m:
+            print("[warn] Shiller file link not found on shillerdata.com")
+            return None, None, None
+        url = m.group(1).replace("&amp;", "&")
+        url = "https:" + url if url.startswith("//") else url
+        r = requests.get(url, headers=_BROWSER_UA, timeout=60)
+        r.raise_for_status()
+        d = pd.read_excel(io.BytesIO(r.content), sheet_name="Data", header=None, skiprows=8)
+        d = d[pd.to_numeric(d[0], errors="coerce").notna() & pd.to_numeric(d[12], errors="coerce").notna()]
+        row = d.iloc[-1]
+        row_cape, row_px = float(row[12]), float(row[1])
+        rows = fetch_fred_rows("SP500")
+        last_date, last_px = rows[-1]
+        est = row_cape * last_px / row_px
+        dd = datetime.strptime(last_date, "%Y-%m-%d")
+        print(f"[info] PE from Shiller file: row {row[0]} CAPE {row_cape:.2f} @ S&P {row_px:.2f}; "
+              f"S&P {last_px} on {last_date} -> {est:.2f}")
+        return est, f"{dd.strftime('%b')} {dd.day} close, scaled from Shiller's data", row_px
+    except Exception as e:
+        print(f"[warn] Shiller file source failed: {e}")
+        return None, None, None
+
+
 def estimate_pe_from_price(anchor_pe, anchor_date):
     """Fallback when multpl.com is unreachable (it blocks some CI networks): scale the last
     good Shiller PE by the S&P 500's move since then (FRED SP500, daily). The 10-year earnings
@@ -191,6 +228,11 @@ def main():
     ma = re.search(r"const PE_ANCHOR_VALUE = ([0-9.]+);", html)
     md = re.search(r"const PE_ANCHOR_DATE = '([0-9\-]+)';", html)
     pe_estimated = False
+    if cape is None:
+        cape, label, _px = fetch_shiller_file_pe()
+        if cape is not None:
+            pe_estimated = True
+            ASOF["PE"] = label
     if cape is None and ma and md:
         cape, label = estimate_pe_from_price(float(ma.group(1)), md.group(1))
         if cape is not None:
