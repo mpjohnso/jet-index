@@ -134,7 +134,7 @@ def fetch_shiller_file_pe():
         dd = datetime.strptime(last_date, "%Y-%m-%d")
         print(f"[info] PE from Shiller file: row {row[0]} CAPE {row_cape:.2f} @ S&P {row_px:.2f}; "
               f"S&P {last_px} on {last_date} -> {est:.2f}")
-        return est, f"{dd.strftime('%b')} {dd.day} close, scaled from Shiller's data", row_px
+        return est, f"{dd.strftime('%b')} {dd.day} close, scaled from Shiller data", row_px
     except Exception as e:
         print(f"[warn] Shiller file source failed: {e}")
         return None, None, None
@@ -356,7 +356,8 @@ def main():
     # --- Always stamp the "data checked" timestamp on a successful run ---
     for key, val in (("ASOF_YC", ASOF["YC"]), ("ASOF_PE", ASOF["PE"]), ("ASOF_ECY", ASOF["ECY"])):
         if val:
-            html = re.sub(rf"const {key} = '[^']*';", f"const {key} = '{val}';", html)
+            safe = val.replace("\\", "").replace("'", "")  # never break the JS string literal
+            html = re.sub(rf"const {key} = '[^']*';", lambda _m: f"const {key} = '{safe}';", html)
     for key, val in (("CONFIRMED_TIER", confirmed), ("PREV_CONFIRMED_TIER", prev_confirmed),
                      ("PENDING_TIER", pending), ("PENDING_SINCE_ISO", pending_since)):
         html, n = re.subn(rf"const {key} = '[^']*';", f"const {key} = '{val}';", html)
