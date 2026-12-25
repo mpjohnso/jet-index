@@ -4,6 +4,7 @@ html = requests.get("https://shillerdata.com/", headers=UA, timeout=30).text
 m = re.search(r'href="([^"]*ie_data\.xls[^"]*)"', html)
 print("link:", m.group(1) if m else None)
 url = m.group(1).replace("&amp;", "&")
+url = "https:" + url if url.startswith("//") else url
 r = requests.get(url, headers=UA, timeout=60)
 print(r.status_code, len(r.content))
 d = pd.read_excel(io.BytesIO(r.content), sheet_name="Data", header=None, skiprows=8)
