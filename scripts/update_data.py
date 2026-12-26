@@ -128,6 +128,8 @@ def fetch_shiller_file_pe():
         d = d[pd.to_numeric(d[0], errors="coerce").notna() & pd.to_numeric(d[12], errors="coerce").notna()]
         row = d.iloc[-1]
         row_cape, row_px = float(row[12]), float(row[1])
+        yr, mo = int(float(row[0])), int(round((float(row[0]) - int(float(row[0]))) * 100))
+        ASOF["SHILLER_ROW"] = f"{yr}-{mo:02d}"
         rows = fetch_fred_rows("SP500")
         last_date, last_px = rows[-1]
         est = row_cape * last_px / row_px
@@ -233,6 +235,14 @@ def main():
         if cape is not None:
             pe_estimated = True
             ASOF["PE"] = label
+            try:  # alert if Shiller's file itself has stopped updating (newest row > ~2 months old)
+                ry, rm = map(int, ASOF["SHILLER_ROW"].split("-"))
+                now = datetime.now(timezone.utc)
+                if (now.year - ry) * 12 + (now.month - rm) > 2:
+                    open(".pe_stale", "w").write(
+                        f"Shiller's data file has not updated since {ASOF['SHILLER_ROW']}; PE is increasingly stale\n")
+            except Exception as e:
+                print(f"[warn] could not check Shiller file freshness: {e}")
     if cape is None and ma and md:
         cape, label = estimate_pe_from_price(float(ma.group(1)), md.group(1))
         if cape is not None:
