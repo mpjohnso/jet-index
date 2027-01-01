@@ -101,6 +101,9 @@
   .share-menu-item:hover{background:var(--bg);}
 
   .meter{position:relative; margin-top:18px;}
+  .review-banner{display:block; text-decoration:none; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 14px; font-size:13px; margin-bottom:12px; line-height:1.4;}
+  .review-banner:hover{background:var(--bg);}
+  .review-banner span{float:right; margin-left:8px;}
   .meter-asof{font-size:10px; color:var(--sub); margin-top:3px;}
   .meter-countdown{font-size:10px; color:var(--sub); text-align:left; margin-top:3px; font-style:italic;}
   .meter-live{position:absolute; top:-21px; display:flex; align-items:center; gap:3px; font-size:8px; font-weight:700; letter-spacing:.08em; color:var(--ink); background:var(--panel); border:1px solid var(--ink); border-radius:8px; padding:1px 5px 1px 4px; line-height:1.2; white-space:nowrap;}
@@ -274,6 +277,8 @@
       <a href="/history.html" class="about-link">JET Tier History</a>
     </div>
   </header>
+
+  <a class="review-banner" href="/2026-review.html"><b>New:</b> Our 2026 year in review &mdash; the year rates took the wheel <span>&rarr;</span></a>
 
   <div class="card hero">
     <svg class="hero-mark" viewBox="0 0 1147 1147" aria-hidden="true"><use href="#brandmark"></use></svg>
@@ -1117,7 +1122,8 @@ function tierRuns(){
   const runs = [];
   let curTier = null, curStart = 0;
   monthly.forEach((row,i)=>{
-    const t = (i===monthly.length-1) ? heroTier : nearestTier(composite(row[1],row[2],row[3]));
+    // Rows from the official tier's start month onward carry the official (debounced) tier.
+    const t = (i===monthly.length-1 || row[0] >= LAST_TIER_CHANGE_ISO.slice(0,7)) ? heroTier : nearestTier(composite(row[1],row[2],row[3]));
     if(t !== curTier){
       if(curTier !== null) runs.push({tier:curTier, start:curStart, len:i-curStart});
       curTier = t; curStart = i;

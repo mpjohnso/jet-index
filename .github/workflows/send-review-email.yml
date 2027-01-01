@@ -1,0 +1,30 @@
+name: Send 2026 review email
+on:
+  workflow_dispatch:
+    inputs:
+      to:
+        description: "Test address (sends ONLY to this address). Leave empty and tick 'all' to send to every subscriber."
+        required: false
+        default: ""
+      all:
+        description: "Send to every subscriber"
+        type: boolean
+        default: false
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q requests
+      - name: Send
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        working-directory: scripts
+        run: |
+          if [ "${{ inputs.all }}" = "true" ]; then
+            python send_review_email.py --all
+          elif [ -n "${{ inputs.to }}" ]; then
+            python send_review_email.py --to "${{ inputs.to }}"
+          else
+            echo "Nothing to do: give a test address or tick 'all'."; exit 1
+          fi
