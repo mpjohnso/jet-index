@@ -29,7 +29,6 @@ BODY = f"""
     <li>The JET composite never left the D&ndash;E band all year, but <b>its makeup changed completely</b>.</li>
     <li>The 10-year Treasury yield rose from 4.18% to 5.21%, so the <b>excess CAPE yield fell from 1.59% to 0.94%</b>.</li>
     <li>Two of the year's improvements came from <b>prices falling</b> (March and November), not from anything getting safer.</li>
-    <li>We lengthened the tier-change confirmation to 14 days after testing a decade of daily data.</li>
   </ul>
 
   <p style="font-size:14.5px; line-height:1.6;">The full review walks through the year quarter by quarter, ties each move in the index to what was happening in the world, and closes with the three lines we're watching in 2027.</p>
